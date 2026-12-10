@@ -1,0 +1,25 @@
+# Blender projects and backups
+*.blend
+*.blend1
+*.blend2
+
+# Render outputs and video
+/renders/
+*_frames/
+*.mp4
+*.mov
+*.mkv
+*.exr
+
+# Android SDK binaries and local ADB state
+phone_camera/platform-tools/
+phone_camera/adb-home/
+phone_camera/*.zip
+phone_camera/*.log
+
+# Debug artifacts
+__pycache__/
+*.py[cod]
+*_validation.json
+*_progress.json
+*.tmp

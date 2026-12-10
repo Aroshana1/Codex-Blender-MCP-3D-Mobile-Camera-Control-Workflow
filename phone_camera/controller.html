@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Blender Phone Camera</title><style>
+*{box-sizing:border-box}body{margin:0;background:#102029;color:#ecf6f6;font:16px system-ui;padding:14px;touch-action:manipulation}header{display:flex;justify-content:space-between;align-items:center}h1{font-size:20px}button,input,select{font:inherit;border:0;border-radius:10px;padding:12px;margin:4px;background:#28434d;color:white}button:active{background:#557a84}#status{color:#9bd8cd;min-height:40px}#pad{width:min(44vw,230px);height:min(44vw,230px);border:2px solid #6e9b9a;border-radius:50%;position:relative;background:#19343e;touch-action:none;display:grid;place-items:center}#knob{position:absolute;width:58px;height:58px;border-radius:50%;background:#58a89b88;pointer-events:none}.row{display:flex;align-items:center;justify-content:space-around;gap:15px}small{color:#b6cbd0}#stop{background:#a44442}.actions{display:flex;flex-wrap:wrap}input{width:100px}#speed{width:180px}label{display:inline-block}footer{margin-top:14px;font-size:13px;color:#b6cbd0}</style></head><body>
+<header><h1>Blender · Phone Camera</h1><button id="stop">STOP</button></header>
+<div><input id="pin" inputmode="numeric" maxlength="6" placeholder="PIN"><button id="connect">Connect</button><button id="sensor">Enable phone aim</button><button id="center">Recenter aim</button></div>
+<p id="status">Start Phone Camera in Blender, then enter its PIN.</p>
+<div class="actions"><select id="mode"><option value="walk">Walk</option><option value="fly">Fly</option></select><button id="key">Key pose</button></div>
+<div class="row"><div id="pad"><small>MOVE<br>forward / back<br>left / right</small><div id="knob"></div></div><div><button id="up">▲ Rise</button><br><button id="down">▼ Lower</button><p><label>Speed <output id="speedValue">4</output> m/s<br><input id="speed" type="range" min="1" max="30" value="4"></label></p></div></div>
+<footer>Watch Blender on your computer. Hold the phone comfortably and tap Recenter. Rotate it to aim; use the pad to move. Walk maintains eye height; Fly allows climbing. This controller does not track your physical position or prevent collisions.</footer>
+<script>
+const $=id=>document.getElementById(id);let active=false,busy=false,mv=[0,0],lift=0,q=null,zero=null,gyro=false,action='',sensorTime=0;
+const mul=(a,b)=>[a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
+const axis=(x,y,z,a)=>[x*Math.sin(a/2),y*Math.sin(a/2),z*Math.sin(a/2),Math.cos(a/2)];
+function relative(){if(!gyro||!q||!zero)return null;return mul([-zero[0],-zero[1],-zero[2],zero[3]],q)}
+window.addEventListener('deviceorientation',e=>{if(e.alpha===null||e.beta===null||e.gamma===null)return;let r=Math.PI/180;let a=mul(mul(axis(0,1,0,e.alpha*r),axis(1,0,0,e.beta*r)),axis(0,0,1,-e.gamma*r));a=mul(a,axis(1,0,0,-Math.PI/2));q=mul(a,axis(0,0,1,-(screen.orientation?.angle||0)*r));sensorTime=Date.now();if(gyro&&!zero){zero=q.slice();action='recenter'}});
+$('sensor').onclick=async()=>{if(!isSecureContext){$('status').textContent='Use Wi-Fi/USB forwarding and http://localhost:8765 for phone sensors.';return}try{if(typeof DeviceOrientationEvent.requestPermission==='function'&&await DeviceOrientationEvent.requestPermission()!=='granted')throw Error('Sensor permission denied');gyro=true;zero=null;$('status').textContent='Move phone gently; waiting for orientation sensor…';setTimeout(()=>{if(!q)$('status').textContent='No sensor data. Check Chrome motion-sensor permission.'},2500)}catch(e){$('status').textContent=e.message}};
+$('center').onclick=()=>{zero=q?.slice()||null;action='recenter'};
+$('connect').onclick=()=>{document.getElementById('status').textContent='Connecting to Blender...';active=true;action='recenter';zero=q?.slice()||null};
+function stop(){mv=[0,0];lift=0;$('knob').style.transform='';action='stop'}$('stop').onclick=stop;
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();active=false}});window.addEventListener('blur',stop);
+let pointer=null;const pad=$('pad');function move(e){let r=pad.getBoundingClientRect(),radius=r.width*.36;let x=(e.clientX-r.left-r.width/2)/radius,y=(r.top+r.height/2-e.clientY)/radius;let m=Math.max(1,Math.hypot(x,y));mv=[x/m,y/m];$('knob').style.transform=`translate(${mv[0]*radius}px,${-mv[1]*radius}px)`}
+pad.onpointerdown=e=>{pointer=e.pointerId;pad.setPointerCapture(pointer);move(e)};pad.onpointermove=e=>{if(pointer===e.pointerId)move(e)};pad.onpointerup=pad.onpointercancel=()=>{pointer=null;mv=[0,0];$('knob').style.transform=''};
+for(const [id,val]of [['up',1],['down',-1]]){let el=$(id);el.style.touchAction='none';el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);lift=val};el.onpointerup=el.onpointercancel=()=>lift=0}
+$('key').onclick=()=>action='key';$('speed').oninput=()=>{$('speedValue').value=$('speed').value};
+setInterval(async()=>{if(!active||busy)return;busy=true;let a=action;action='';try{let response=await fetch('/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:$('pin').value,move:mv,lift,q:relative(),action:a,mode:$('mode').value,speed:Number($('speed').value)}),signal:AbortSignal.timeout(1500)});let d=await response.json();if(!response.ok)throw Error(d.error);$('status').textContent=`Connected · ${d.mode} · altitude ${d.height.toFixed(1)} m`+(gyro?(Date.now()-sensorTime<1500?' · phone aim active':' · waiting for sensor'):' · enable phone aim');}catch(e){$('status').textContent=e.message;mv=[0,0];lift=0}finally{busy=false}},50);
+</script></body></html>
+
+
+
