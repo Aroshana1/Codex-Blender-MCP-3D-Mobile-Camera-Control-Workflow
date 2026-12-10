@@ -36,7 +36,4 @@ Chrome reads phone orientation and touch movement. Android Wireless debugging fo
 
 The controller can create a camera in a blank scene and steers it on the computer. It does not stream the viewport to the handset, track the user's physical walking position, or avoid scene geometry.
 
-## License
-
-No license is assigned. Add one only after confirming the rights to license all included source code and assets.
 
